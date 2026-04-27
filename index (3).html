@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nutria Runner 🦦</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0d3b6e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+  h1 {
+    color: #b0e0ff;
+    font-size: 1.6rem;
+    letter-spacing: 3px;
+    text-shadow: 2px 2px 0 #0d3b6e;
+    margin-bottom: 10px;
+  }
+  #game-wrapper {
+    position: relative;
+    border: 4px solid #1a5a8a;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+  }
+  canvas { display: block; }
+
+  /* ── Top-right: score + record ── */
+  #ui {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .score-box {
+    background: rgba(0,0,0,0.42);
+    border: 1.5px solid rgba(255,255,255,0.2);
+    border-radius: 8px;
+    padding: 5px 13px;
+    color: #fff;
+    font-size: 1rem;
+    font-weight: bold;
+    text-shadow: 1px 1px 3px rgba(0,0,0,0.9);
+    white-space: nowrap;
+  }
+  .score-box.record { color: #ffe066; }
+
+  /* ── Top-left: speed bar + hearts ── */
+  #top-left {
+    position: absolute;
+    top: 10px;
+    left: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+  }
+  #hearts { font-size: 1.4rem; letter-spacing: 2px; filter: drop-shadow(1px 1px 2px rgba(0,0,0,0.7)); }
+  #speed-label { color: rgba(255,255,255,0.52); font-size: 0.66rem; margin-bottom: 1px; }
+  #speed-bar-bg {
+    width: 90px; height: 7px;
+    background: rgba(0,0,0,0.35);
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.16);
+    overflow: hidden;
+  }
+  #speed-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #4a9eff, #ff6b35);
+    border-radius: 4px;
+    transition: width 0.4s;
+  }
+
+  /* ── Bottom-left: mode hint ── */
+  #mode-indicator {
+    position: absolute;
+    bottom: 9px;
+    left: 14px;
+    pointer-events: none;
+    color: rgba(255,255,255,0.48);
+    font-size: 0.68rem;
+    line-height: 1.6;
+  }
+
+  /* ── Overlay ── */
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,18,45,0.84);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    text-align: center;
+    padding: 22px;
+  }
+  #overlay h2 { font-size: 2rem; margin-bottom: 6px; text-shadow: 2px 2px 0 #0a2a50; }
+  #overlay p  { font-size: 0.88rem; margin-bottom: 16px; color: #a0d0f0; line-height: 1.8; }
+  #overlay button {
+    background: #fff; color: #1a5a8a;
+    border: none; border-radius: 8px;
+    padding: 11px 30px;
+    font-size: 1rem; font-family: 'Courier New', monospace; font-weight: bold;
+    cursor: pointer; box-shadow: 0 4px 0 #1a5a8a; letter-spacing: 1px;
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  #overlay button:hover  { transform: translateY(-2px); box-shadow: 0 6px 0 #1a5a8a; }
+  #overlay button:active { transform: translateY(2px);  box-shadow: 0 2px 0 #1a5a8a; }
+  #hint { margin-top: 10px; font-size: 0.72rem; color: #6ab4e8; line-height: 1.8; }
+  #death-score { font-size: 1.2rem; color: #ffe066; margin: 4px 0 14px; }
+</style>
+</head>
+<body>
+<h1>🦦 NUTRIA RUNNER</h1>
+<div id="game-wrapper">
+  <canvas id="canvas" width="820" height="340"></canvas>
+
+  <!-- top-right -->
+  <div id="ui">
+    <div class="score-box">📏 <span id="score-el">0</span> m</div>
+    <div class="score-box record">⭐ <span id="best-el">0</span> m</div>
+  </div>
+
+  <!-- top-left -->
+  <div id="top-left">
+    <div id="hearts">❤️❤️❤️</div>
+    <div>
+      <div id="speed-label">velocidad</div>
+      <div id="speed-bar-bg"><div id="speed-bar-fill" style="width:3%"></div></div>
+    </div>
+  </div>
+
+  <div id="mode-indicator"></div>
+
+  <div id="overlay">
+    <h2>🦦 Nutria Runner</h2>
+    <p>La nutria tiene <b>3 vidas ❤️❤️❤️</b><br>
+       Esquiva obstáculos, bucea bajo el agua<br>
+       y come peces para ganar metros extra.</p>
+    <button onclick="startGame()">▶ JUGAR</button>
+    <div id="hint">
+      <b>Superficie:</b> ESPACIO / ↑ saltar (doble salto) &nbsp;·&nbsp; ↓ bucear<br>
+      <b>Bajo el agua:</b> ↑ subir &nbsp;·&nbsp; ↓ bajar &nbsp;·&nbsp; 🐟 ¡toca los peces!
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const SURFACE   = H - 140;
+const RIVER_BOT = H - 18;
+const WATER_DEPTH = RIVER_BOT - SURFACE;
+
+const MIN_SPEED = 2.0;
+const MAX_SPEED = 11.0;
+
+const MAX_HP = 3;
+// Invincibility frames after a hit (so one obstacle doesn't drain all hearts)
+const IFRAMES = 90;
+
+let best = parseInt(localStorage.getItem('nutriaRecord') || '0');
+document.getElementById('best-el').textContent = best;
+
+let state = 'idle';
+let otter, obstacles, fishes, particles, bubbles, ripples, clouds, popups;
+let score, frame, speed, spawnTimer, spawnInterval;
+let keys = {};
+
+// ───────────── INPUT ─────────────
+document.addEventListener('keydown', e => {
+  if (['Space','ArrowUp','ArrowDown'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (state !== 'playing') return;
+  if (e.code === 'Space' || e.code === 'ArrowUp') doJumpOrAscend();
+  if (e.code === 'ArrowDown') doDive();
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+document.getElementById('game-wrapper').addEventListener('click', () => {
+  if (state === 'playing') doJumpOrAscend();
+});
+
+function doJumpOrAscend() {
+  if (otter.underwater) {
+    otter.vy = Math.min(otter.vy, -3.5);
+  } else {
+    if (otter.jumps < otter.maxJumps) {
+      otter.vy = -12.5 - (otter.jumps === 0 ? 0 : -1);
+      otter.jumps++;
+      spawnRipple(otter.x + otter.w / 2, SURFACE + 5);
+    }
+  }
+}
+
+function doDive() {
+  if (!otter.underwater && otter.y >= SURFACE - 6) {
+    otter.underwater = true;
+    otter.vy = 3.5;
+    spawnRipple(otter.x + otter.w / 2, SURFACE + 5);
+    spawnBubbles(otter.x + otter.w / 2, SURFACE + 12, 6);
+  } else if (otter.underwater) {
+    otter.vy = Math.min(otter.vy + 1.8, 5.5);
+  }
+}
+
+// ───────────── START ─────────────
+function startGame() {
+  document.getElementById('overlay').style.display = 'none';
+  frame = 0; score = 0; speed = MIN_SPEED;
+  spawnTimer = 0; spawnInterval = 115;
+  particles = []; bubbles = []; ripples = []; popups = [];
+  obstacles = []; fishes = [];
+
+  otter = {
+    x: 110, y: SURFACE,
+    vy: 0,
+    w: 46, h: 32,
+    jumps: 0, maxJumps: 2,
+    underwater: false,
+    // Health
+    hp: MAX_HP,
+    iframes: 0,          // invincibility frames remaining after a hit
+    hitFlash: 0,         // frames to show red flash
+    // Death anim
+    dead: false, deathTimer: 0, splashDone: false
+  };
+
+  clouds = [
+    {x:150, y:26, w:100, s:0.35},
+    {x:430, y:50, w:76,  s:0.55},
+    {x:680, y:16, w:114, s:0.28},
+  ];
+
+  for (let i = 0; i < 5; i++) spawnFish(W + i * 180 + 60);
+
+  updateHeartsUI();
+  state = 'playing';
+  refreshModeHint();
+  requestAnimationFrame(loop);
+}
+
+// ───────────── HEARTS UI ─────────────
+function updateHeartsUI() {
+  document.getElementById('hearts').textContent =
+    '❤️'.repeat(otter.hp) + '🖤'.repeat(MAX_HP - otter.hp);
+}
+
+// ───────────── SPAWN ─────────────
+const SURF_OBS = [
+  {type:'rock',   w:38, h:30, zone:'surface'},
+  {type:'log',    w:68, h:22, zone:'surface'},
+  {type:'duck',   w:40, h:38, zone:'surface'},
+  {type:'branch', w:30, h:52, zone:'surface'},
+];
+const UNDER_OBS = [
+  {type:'rock_u', w:38, h:34, zone:'underwater'},
+  {type:'coral',  w:30, h:46, zone:'underwater'},
+];
+
+function spawnObstacle() {
+  const isUnder = Math.random() < 0.38;
+  const pool = isUnder ? UNDER_OBS : SURF_OBS;
+  const tmpl = pool[Math.floor(Math.random() * pool.length)];
+  const o = { ...tmpl, x: W + 24 };
+  if (isUnder) {
+    o.y = SURFACE + 18 + Math.random() * (RIVER_BOT - o.h - SURFACE - 32);
+  } else {
+    o.y = SURFACE - o.h;
+  }
+  // Tag each obstacle with a unique id so we can track which ones already hit
+  o.id = Math.random();
+  obstacles.push(o);
+}
+
+function spawnFish(startX) {
+  const colors = ['#ff9f1c','#e63946','#2ec4b6','#f4a261','#a8dadc'];
+  fishes.push({
+    x: startX || W + 80 + Math.random() * 200,
+    y: SURFACE + 24 + Math.random() * (WATER_DEPTH - 60),
+    w: 24, h: 14,
+    vy: (Math.random() - 0.5) * 0.3,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    collected: false,
+    alpha: 1,
+    phase: Math.random() * Math.PI * 2
+  });
+}
+
+function spawnRipple(x, y) { ripples.push({x, y, r:4, alpha:0.7}); }
+
+function spawnBubbles(x, y, n) {
+  for (let i = 0; i < n; i++)
+    bubbles.push({ x: x+(Math.random()-.5)*18, y, r:2+Math.random()*3, vy:-(0.5+Math.random()*0.8), alpha:0.65 });
+}
+
+function spawnParticles(x, y, color, n=8) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random()*Math.PI*2, s=1.5+Math.random()*3;
+    particles.push({ x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s-2, alpha:1, color, size:3+Math.random()*4, life:0, maxLife:28+Math.random()*18 });
+  }
+}
+
+// ───────────── COLLISION (FIXED) ─────────────
+// Uses a tighter hitbox (shrink by padX/padY on each side) and
+// no asymmetric padding – works equally from any direction.
+function collides(a, b) {
+  const padX = 8, padY = 6;
+  const ax1 = a.x + padX,  ax2 = a.x + a.w - padX;
+  const ay1 = a.y + padY,  ay2 = a.y + a.h - padY;
+  const bx1 = b.x + padX,  bx2 = b.x + b.w - padX;
+  const by1 = b.y + padY,  by2 = b.y + b.h - padY;
+  return ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
+}
+
+// ───────────── TAKE HIT ─────────────
+function takeHit() {
+  if (otter.iframes > 0) return;      // still invincible – ignore
+  otter.hp--;
+  otter.iframes = IFRAMES;
+  otter.hitFlash = 12;
+  updateHeartsUI();
+  // Knock otter slightly upward/back as feedback
+  otter.vy = Math.min(otter.vy, -4);
+
+  if (otter.hp <= 0) {
+    // Dead
+    state = 'dead';
+    otter.dead = true;
+    spawnParticles(otter.x+otter.w/2, otter.y+otter.h/2, '#C4844C', 16);
+    spawnParticles(otter.x+otter.w/2, SURFACE, '#4a9eff', 12);
+    const m = Math.floor(score / 5);
+    if (m > best) { best = m; localStorage.setItem('nutriaRecord', best); document.getElementById('best-el').textContent = best; }
+  }
+}
+
+// ───────────── DRAW BACKGROUND ─────────────
+function drawBg() {
+  // Sky
+  const sg = ctx.createLinearGradient(0,0,0,SURFACE);
+  sg.addColorStop(0,'#5ba0d0'); sg.addColorStop(1,'#a8d8f0');
+  ctx.fillStyle = sg; ctx.fillRect(0,0,W,SURFACE+2);
+
+  // Grass bank
+  ctx.fillStyle = '#4db34d'; ctx.fillRect(0,SURFACE-10,W,14);
+  ctx.fillStyle = '#3a9e3a'; ctx.fillRect(0,SURFACE-2,W,6);
+
+  // Water body
+  const wg = ctx.createLinearGradient(0,SURFACE,0,RIVER_BOT);
+  wg.addColorStop(0,'#1a6bb5'); wg.addColorStop(0.5,'#0e4d8c'); wg.addColorStop(1,'#072848');
+  ctx.fillStyle = wg; ctx.fillRect(0,SURFACE,W,WATER_DEPTH+20);
+
+  // Shimmer lines
+  ctx.strokeStyle='rgba(255,255,255,0.07)'; ctx.lineWidth=2;
+  for(let i=0;i<9;i++){
+    const ox=(frame*(0.55+i*0.13))%(W+100)-100;
+    ctx.beginPath(); ctx.moveTo(ox,SURFACE+18+i*15); ctx.lineTo(ox+75,SURFACE+18+i*15); ctx.stroke();
+  }
+
+  // Riverbed
+  ctx.fillStyle='#091e38'; ctx.fillRect(0,RIVER_BOT-16,W,20);
+  ctx.fillStyle='#142d4a';
+  for(let i=0;i<16;i++){
+    const px=((i*71+frame*0.28)%W);
+    ctx.beginPath(); ctx.ellipse(px,RIVER_BOT-8,11,5,0,0,Math.PI*2); ctx.fill();
+  }
+
+  // Surface glint
+  const gl=ctx.createLinearGradient(0,SURFACE,0,SURFACE+16);
+  gl.addColorStop(0,'rgba(160,220,255,0.32)'); gl.addColorStop(1,'transparent');
+  ctx.fillStyle=gl; ctx.fillRect(0,SURFACE,W,16);
+}
+
+function drawClouds() {
+  clouds.forEach(c => {
+    c.x -= c.s; if(c.x+c.w<-20) c.x=W+20;
+    ctx.fillStyle='rgba(255,255,255,0.88)';
+    const ch=c.w*0.4;
+    ctx.beginPath();
+    ctx.ellipse(c.x+c.w*.5,c.y+ch,    c.w*.5, ch*.55,0,0,Math.PI*2);
+    ctx.ellipse(c.x+c.w*.3,c.y+ch*.6, c.w*.32,ch*.6, 0,0,Math.PI*2);
+    ctx.ellipse(c.x+c.w*.7,c.y+ch*.7, c.w*.28,ch*.55,0,0,Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function drawRipples() {
+  ripples.forEach(r=>{
+    ctx.beginPath(); ctx.ellipse(r.x,r.y,r.r*2.2,r.r*.55,0,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(190,235,255,${r.alpha})`; ctx.lineWidth=1.5; ctx.stroke();
+    r.r+=.9; r.alpha-=.033;
+  });
+  for(let i=ripples.length-1;i>=0;i--) if(ripples[i].alpha<=0) ripples.splice(i,1);
+}
+
+function drawBubbles() {
+  bubbles.forEach(b=>{
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(180,228,255,${b.alpha})`; ctx.lineWidth=1; ctx.stroke();
+    b.y+=b.vy; b.alpha-=.011;
+  });
+  for(let i=bubbles.length-1;i>=0;i--) if(bubbles[i].alpha<=0) bubbles.splice(i,1);
+}
+
+function drawFishes() {
+  fishes.forEach(f=>{
+    ctx.globalAlpha = f.collected ? Math.max(0,f.alpha) : 1;
+    const wobble = Math.sin(frame*.05 + f.phase)*3;
+    ctx.fillStyle = f.color;
+    ctx.beginPath(); ctx.ellipse(f.x+f.w*.45, f.y+f.h*.5+wobble, f.w*.45, f.h*.42, 0,0,Math.PI*2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(f.x,   f.y+f.h*.5+wobble);
+    ctx.lineTo(f.x-9, f.y+wobble);
+    ctx.lineTo(f.x-9, f.y+f.h+wobble);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(f.x+f.w*.75, f.y+f.h*.32+wobble, 2,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(f.x+f.w*.75+.7, f.y+f.h*.28+wobble, .8,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+  });
+  fishes.forEach(f=>{
+    if(!f.collected) f.x -= speed*.55;
+    f.y += f.vy;
+    if(f.y<SURFACE+12){f.y=SURFACE+12;f.vy=.2;}
+    if(f.y>RIVER_BOT-32){f.y=RIVER_BOT-32;f.vy=-.2;}
+    if(f.collected) f.alpha-=.05;
+  });
+  for(let i=fishes.length-1;i>=0;i--) if(fishes[i].alpha<=0||fishes[i].x+fishes[i].w<-20) fishes.splice(i,1);
+}
+
+// ───────────── DRAW OTTER ─────────────
+function drawOtter(x, y, dead, underwater) {
+  ctx.save();
+
+  // Invincibility: blink every 6 frames
+  if (!dead && otter.iframes > 0 && Math.floor(frame / 5) % 2 === 0) {
+    ctx.restore(); return; // skip draw = blink effect
+  }
+
+  const bob = underwater
+    ? Math.sin(frame*.13)*1.5
+    : (otter.y >= SURFACE ? Math.sin(frame*.18)*1.5 : 0);
+
+  let dx = x, dy = y + bob;
+
+  if (dead) {
+    ctx.globalAlpha = Math.max(0, 1 - otter.deathTimer/45);
+    ctx.translate(dx+23, dy+16); ctx.rotate(otter.deathTimer*.08); ctx.translate(-23,-16);
+    dx=0; dy=0;
+  } else if (underwater) {
+    const tilt = Math.max(-.42, Math.min(.42, otter.vy*.09));
+    ctx.translate(dx+23, dy+16); ctx.rotate(tilt); ctx.translate(-23,-16);
+    dx=0; dy=0;
+  }
+
+  // Red flash overlay on hit
+  const isFlashing = otter.hitFlash > 0 && Math.floor(frame/2)%2===0;
+
+  function fill(color) {
+    ctx.fillStyle = isFlashing ? '#ff4444' : color;
+  }
+
+  // Tail
+  fill('#7a5030'); ctx.beginPath(); ctx.ellipse(dx+(dead?8:-4),dy+20,10,6,Math.PI*.3,0,Math.PI*2); ctx.fill();
+  // Body
+  fill(underwater?'#a06030':'#C4844C'); ctx.beginPath(); ctx.ellipse(dx+22,dy+16,23,14,0,0,Math.PI*2); ctx.fill();
+  // Belly
+  fill('#e0b882'); ctx.beginPath(); ctx.ellipse(dx+24,dy+18,13,9,0,0,Math.PI*2); ctx.fill();
+  // Head
+  fill(underwater?'#a06030':'#C4844C'); ctx.beginPath(); ctx.ellipse(dx+41,dy+9,13,11,.2,0,Math.PI*2); ctx.fill();
+  // Face patch
+  fill('#7a5030'); ctx.beginPath(); ctx.ellipse(dx+45,dy+8,5,4,0,0,Math.PI*2); ctx.fill();
+  // Eye
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.ellipse(dx+45,dy+7,3,3,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#111'; ctx.beginPath(); ctx.ellipse(dx+46,dy+7,1.8,1.8,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(dx+47,dy+6,.7,0,Math.PI*2); ctx.fill();
+  // Nose
+  ctx.fillStyle='#4a1e08'; ctx.beginPath(); ctx.ellipse(dx+51,dy+10,3,2,0,0,Math.PI*2); ctx.fill();
+  // Whiskers
+  ctx.strokeStyle='rgba(255,255,255,0.6)'; ctx.lineWidth=.8;
+  for(const s of[-1,1]){
+    ctx.beginPath(); ctx.moveTo(dx+51,dy+10+s*1.5); ctx.lineTo(dx+61,dy+10+s*4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(dx+51,dy+10+s*1.5); ctx.lineTo(dx+61,dy+10+s*.5); ctx.stroke();
+  }
+  // Ears
+  if(!underwater){
+    fill('#7a5030'); ctx.beginPath(); ctx.ellipse(dx+38,dy+2,4,3,-.3,0,Math.PI*2); ctx.fill();
+    fill('#C4844C'); ctx.beginPath(); ctx.ellipse(dx+38,dy+2,2.5,2,-.3,0,Math.PI*2); ctx.fill();
+  }
+  // Legs / flippers
+  if(!dead){
+    if(underwater){
+      const fl=Math.sin(frame*.22)*9;
+      fill('#8a5028');
+      ctx.beginPath(); ctx.ellipse(dx+14,dy+26+fl,9,5,.5,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(dx+28,dy+26-fl,9,5,-.5,0,Math.PI*2); ctx.fill();
+    } else {
+      const lg=otter.y>=SURFACE?Math.sin(frame*.25)*6:Math.sin(frame*.1)*3;
+      fill('#a06030');
+      ctx.beginPath(); ctx.ellipse(dx+14,dy+28+lg,7,5,.3,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(dx+28,dy+28-lg,7,5,-.3,0,Math.PI*2); ctx.fill();
+    }
+  }
+  if(underwater&&!dead&&frame%24===0) spawnBubbles(dx+28,dy+10,2);
+
+  if(otter.hitFlash>0) otter.hitFlash--;
+  ctx.restore();
+}
+
+// ───────────── DRAW OBSTACLES ─────────────
+function drawObstacle(o) {
+  const {type,x,y,w,h}=o;
+  if(type==='rock'||type==='rock_u'){
+    const c1=type==='rock_u'?'#3a5a7a':'#787878';
+    const c2=type==='rock_u'?'#5a8aaa':'#9a9a9a';
+    ctx.fillStyle=c1; ctx.beginPath(); ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=c2; ctx.beginPath(); ctx.ellipse(x+w*.35,y+h*.33,w*.18,h*.18,0,0,Math.PI*2); ctx.fill();
+    if(type==='rock_u'){
+      ctx.strokeStyle='#2a8a2a'; ctx.lineWidth=1.5;
+      for(let i=0;i<3;i++){
+        const gx=x+w*.2+i*(w*.3);
+        ctx.beginPath(); ctx.moveTo(gx,y); ctx.bezierCurveTo(gx-6,y-9,gx+6,y-15,gx,y-22); ctx.stroke();
+      }
+    }
+  } else if(type==='log'){
+    ctx.fillStyle='#8B4513'; ctx.beginPath(); ctx.roundRect(x,y+4,w,h-4,5); ctx.fill();
+    ctx.fillStyle='#A0522D'; ctx.fillRect(x+6,y+6,w-12,4); ctx.fillRect(x+6,y+12,w-12,3);
+    ctx.fillStyle='#6B3410';
+    ctx.beginPath(); ctx.ellipse(x+3,y+h/2,5,h/2-4,0,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x+w-3,y+h/2,5,h/2-4,0,0,Math.PI*2); ctx.fill();
+  } else if(type==='duck'){
+    ctx.fillStyle='#f5c518'; ctx.beginPath(); ctx.ellipse(x+w/2,y+h*.65,w/2,h*.32,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#2d8a2d'; ctx.beginPath(); ctx.ellipse(x+w*.7,y+h*.35,w*.28,h*.28,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#e87e00';
+    ctx.beginPath(); ctx.moveTo(x+w*.92,y+h*.38); ctx.lineTo(x+w+5,y+h*.33); ctx.lineTo(x+w+5,y+h*.43); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.ellipse(x+w*.76,y+h*.32,3,3,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#111'; ctx.beginPath(); ctx.ellipse(x+w*.77,y+h*.32,1.5,1.5,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#e0b000'; ctx.beginPath(); ctx.ellipse(x+w*.45,y+h*.6,w*.22,h*.14,-.3,0,Math.PI*2); ctx.fill();
+  } else if(type==='branch'){
+    ctx.fillStyle='#5C3317'; ctx.fillRect(x+w*.3,y,w*.4,h);
+    ctx.fillStyle='#7a4a20'; ctx.fillRect(x,y+h*.4,w,8);
+    ctx.fillStyle='#4a280f'; ctx.beginPath(); ctx.arc(x+w*.5,y,5,0,Math.PI*2); ctx.fill();
+  } else if(type==='coral'){
+    ctx.fillStyle='#d94040'; ctx.fillRect(x+w*.35,y+h*.42,w*.3,h*.58);
+    ctx.beginPath(); ctx.arc(x+w*.5,y+h*.42,w*.22,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#ff6060';
+    ctx.beginPath(); ctx.arc(x+w*.22,y+h*.56,w*.18,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x+w*.78,y+h*.5, w*.16,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#ffaaaa';
+    ctx.beginPath(); ctx.arc(x+w*.5, y+h*.24,w*.12,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x+w*.2, y+h*.42,w*.09,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x+w*.8, y+h*.37,w*.09,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawParticles() {
+  particles.forEach(p=>{
+    ctx.globalAlpha=p.alpha; ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2); ctx.fill();
+    p.x+=p.vx; p.y+=p.vy; p.vy+=.14; p.life++; p.alpha=1-(p.life/p.maxLife);
+  });
+  ctx.globalAlpha=1;
+  for(let i=particles.length-1;i>=0;i--) if(particles[i].life>=particles[i].maxLife) particles.splice(i,1);
+}
+
+function drawPopups() {
+  popups.forEach(p=>{
+    ctx.globalAlpha=p.alpha; ctx.fillStyle='#ffe066';
+    ctx.font='bold 13px Courier New'; ctx.fillText('+10m',p.x,p.y);
+    p.y-=1; p.alpha-=.028;
+  });
+  ctx.globalAlpha=1;
+  for(let i=popups.length-1;i>=0;i--) if(popups[i].alpha<=0) popups.splice(i,1);
+}
+
+function refreshModeHint() {
+  const el=document.getElementById('mode-indicator');
+  if(!el||!otter||state!=='playing'){if(el)el.innerHTML='';return;}
+  el.innerHTML = otter.underwater
+    ? '🌊 SUBMARINO &nbsp;↑ subir · ↓ bajar · come 🐟'
+    : '🏊 SUPERFICIE &nbsp;↑/ESP saltar · ↓ bucear';
+}
+
+// ───────────── MAIN LOOP ─────────────
+function loop() {
+  frame++;
+  ctx.clearRect(0,0,W,H);
+  drawBg();
+  drawClouds();
+  drawBubbles();
+  drawRipples();
+  drawFishes();
+
+  if (state === 'playing') {
+
+    // Speed ramp
+    const t = Math.min(score / 2800, 1);
+    speed = MIN_SPEED + (MAX_SPEED - MIN_SPEED) * (1 - Math.pow(1-t, 2.8));
+    const pct = ((speed-MIN_SPEED)/(MAX_SPEED-MIN_SPEED))*100;
+    document.getElementById('speed-bar-fill').style.width = Math.max(3,pct)+'%';
+
+    // Tick invincibility frames
+    if (otter.iframes > 0) otter.iframes--;
+
+    // ── Physics ──
+    if (otter.underwater) {
+      if (!keys['ArrowDown']) otter.vy -= 0.2;          // buoyancy
+      otter.vy = Math.max(-5.5, Math.min(5.5, otter.vy));
+      otter.y += otter.vy;
+
+      if (otter.y <= SURFACE - 2) {                     // exit water
+        otter.y=SURFACE; otter.underwater=false;
+        otter.jumps=0; otter.vy=0;
+        spawnRipple(otter.x+otter.w/2, SURFACE+4);
+        spawnBubbles(otter.x+otter.w/2, SURFACE+10, 4);
+      }
+      if (otter.y+otter.h >= RIVER_BOT-16) {            // hit floor
+        otter.y=RIVER_BOT-16-otter.h; otter.vy=-0.5;
+      }
+    } else {
+      otter.vy += 0.56;
+      otter.y  += otter.vy;
+      if (otter.y >= SURFACE) {
+        if (otter.jumps>0) spawnRipple(otter.x+otter.w/2, SURFACE+5);
+        otter.y=SURFACE; otter.vy=0; otter.jumps=0;
+      }
+      if (otter.y>=SURFACE && frame%18===0) spawnRipple(otter.x+14, SURFACE+5);
+    }
+
+    // ── Spawn obstacles ──
+    spawnTimer++;
+    if (spawnTimer >= spawnInterval) {
+      spawnObstacle(); spawnTimer=0;
+      spawnInterval = Math.max(52, spawnInterval-0.28);
+    }
+
+    // ── Move obstacles ──
+    obstacles.forEach(o => o.x -= speed);
+    for (let i=obstacles.length-1;i>=0;i--)
+      if (obstacles[i].x+obstacles[i].w < -14) obstacles.splice(i,1);
+
+    // Maintain fish count
+    if (fishes.filter(f=>!f.collected&&f.x>0).length < 4) spawnFish();
+
+    // ── Score ──
+    score++;
+    document.getElementById('score-el').textContent = Math.floor(score/5);
+
+    // ── Collision: obstacles ──
+    // Only collide when otter is in the same zone as the obstacle.
+    // After a hit we grant IFRAMES so touching the same or next obstacle
+    // doesn't chain-kill the player.
+    if (!otter.dead) {
+      const otterZone = otter.underwater ? 'underwater' : 'surface';
+      for (const o of obstacles) {
+        if (o.zone !== otterZone) continue;
+        if (collides(otter, o)) {
+          takeHit();
+          break;   // only one hit per frame
+        }
+      }
+    }
+
+    // ── Collision: fish ──
+    if (otter.underwater && !otter.dead) {
+      for (const f of fishes) {
+        if (!f.collected && collides(otter, f)) {
+          f.collected = true;
+          score += 50;
+          popups.push({x:f.x, y:f.y+f.h/2, alpha:1});
+          spawnParticles(f.x+f.w/2, f.y+f.h/2, f.color, 7);
+        }
+      }
+    }
+
+    refreshModeHint();
+  }
+
+  // ── Death animation ──
+  if (state === 'dead') {
+    otter.deathTimer++;
+    if (otter.deathTimer > 72 && !otter.splashDone) {
+      otter.splashDone = true;
+      showGameOver();
+    }
+  }
+
+  obstacles.forEach(drawObstacle);
+  if (otter) drawOtter(otter.x, otter.y - otter.h, otter.dead, otter.underwater);
+  drawParticles();
+  drawPopups();
+
+  if (state !== 'idle') requestAnimationFrame(loop);
+}
+
+// ───────────── GAME OVER ─────────────
+function showGameOver() {
+  const m = Math.floor(score/5);
+  const rec = m >= best && m > 0;
+  document.getElementById('overlay').innerHTML = `
+    <h2>${rec ? '🏆 ¡Nuevo Récord!' : '💦 ¡Chof!'}</h2>
+    <div id="death-score">${m} metros recorridos</div>
+    <p>Récord: <b>${best}m</b><br>La nutria se quedó sin vida.</p>
+    <button onclick="startGame()">🔄 INTENTAR DE NUEVO</button>
+    <div id="hint">↑/ESP saltar &nbsp;·&nbsp; ↓ bucear &nbsp;·&nbsp; 🐟 come peces bajo el agua</div>
+  `;
+  document.getElementById('overlay').style.display = 'flex';
+  state = 'idle';
+}
+</script>
+</body>
+</html>
